@@ -67,6 +67,9 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .ctl [data-a=dl]{color:var(--accent-2);border-color:rgba(55,210,196,.3)}
 .active:not(.looping) .ctl [data-a=play],.looping .ctl [data-a=loop]{background:var(--accent);color:#0c0e13;border-color:var(--accent)}
 
+#editor>div[data-ipa]::after{content:attr(data-ipa);display:block;font-size:13.5px;line-height:1.6;color:var(--accent-2);font-family:"Lucida Sans Unicode","Noto Sans","Segoe UI",sans-serif;white-space:pre-wrap;user-select:none;-webkit-user-select:none;margin-bottom:3px}
+.iparow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.iparow select{width:auto;padding:7px 10px;font-size:12.5px}
 #hlbar{position:fixed;z-index:999;display:none;background:#1b1f2a;border:1px solid var(--line);border-radius:12px;padding:8px 10px;box-shadow:0 16px 48px rgba(0,0,0,.8);flex-wrap:wrap;align-items:center;gap:6px;max-width:310px}
 #hlbar.show{display:flex}
 #hlbar .sw{width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer}
@@ -126,6 +129,11 @@ details a{color:var(--accent-2)}details b{color:var(--text)}
       <button class="tbtn b" id="dlAllBtn">⬇ Tải tất cả MP3</button>
       <button class="tbtn" id="stopBtn">■ Dừng</button>
       <button class="tbtn c" id="clearBtn">✕ Xoá hết</button>
+    </div>
+    <div class="iparow" id="ipaRow">
+      <label class="toggle"><input type="checkbox" id="ipaOn"><span class="knob"></span><span>Hiện IPA</span></label>
+      <select id="ipaAccent" aria-label="Chuẩn IPA"><option value="auto">Theo giọng đọc</option><option value="us">US</option><option value="uk">UK</option></select>
+      <button class="tbtn" id="ipaCopyBtn">⧉ Copy script + IPA</button>
     </div>
     <div class="dl-progress" id="dlProgress"><div class="dl-bar" id="dlBar"></div></div>
     <div id="editor" contenteditable="true" spellcheck="false"><div><br></div></div>
@@ -201,6 +209,7 @@ const dlProg=$("#dlProgress"),dlBar=$("#dlBar");
 let lang="en",speechVoices=[],audioCtx,gain,lim,src,timer,speechOn=false,busy=false,playing=false,playingEl=null,rotate=false;
 let colors=["#ffeb3b","#ff8a80","#80cbc4","#ffab91","#b39ddb","#7CFC00"],hlMode="bg",saveT,liveT;
 let vstat={},testing=false,abortT=false;
+let ipaT;
 
 /* Regex tag linh hoạt:
    - tag: A, B, a, b, hoặc "A (Male)", "B (Female)", "Nam", "Nữ"...
@@ -243,8 +252,8 @@ function items(){
   [...ed.children].forEach(el=>{const t=textOf(el);if(t)out.push({el,raw:t,spoken:t,i:n++});});
   return resolve(out);
 }
-function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{const c=ed.cloneNode(true);c.querySelectorAll(".ctl").forEach(x=>x.remove());c.querySelectorAll("div").forEach(d=>d.removeAttribute("class"));localStorage.setItem("ttsloop_html",c.innerHTML);}catch(e){}},300);}
-function afterEdit(){normalize();save();}
+function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{const c=ed.cloneNode(true);c.querySelectorAll(".ctl").forEach(x=>x.remove());c.querySelectorAll("div").forEach(d=>{d.removeAttribute("class");d.removeAttribute("data-ipa");});localStorage.setItem("ttsloop_html",c.innerHTML);}catch(e){}},300);}
+function afterEdit(){normalize();save();ipaLater();}
 ed.addEventListener("input",afterEdit);
 ed.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.shiftKey){e.preventDefault();document.execCommand("insertParagraph");}});
 ed.addEventListener("paste",e=>{
@@ -346,6 +355,83 @@ function resolve(its){
 }
 const vLabel=id=>{for(const k in MS){const v=MS[k].find(x=>x.id===id);if(v)return v.label.split("·")[0].trim();}return id;};
 
+/* ===== IPA (từ điển open-dict-data/ipa-dict, chỉ tiếng Anh) ===== */
+const IPA_URL="https://cdn.jsdelivr.net/gh/open-dict-data/ipa-dict@972cd67dd5f96bc5660e28070cde26e3928abcd7/data/";
+const ipaDicts={};
+function loadDict(acc){
+  if(!ipaDicts[acc])ipaDicts[acc]=(async()=>{
+    const url=IPA_URL+(acc==="uk"?"en_UK.txt":"en_US.txt");
+    let cache=null,res=null;
+    try{cache=await caches.open("ttsloop-ipa");res=await cache.match(url);}catch(e){}
+    if(!res){
+      res=await fetch(url);if(!res.ok)throw new Error("HTTP "+res.status);
+      if(cache)try{await cache.put(url,res.clone());}catch(e){}
+    }
+    const map=new Map();
+    (await res.text()).split("\n").forEach(l=>{
+      const [w,v]=l.split("\t");if(!v)return;
+      const k=w.toLowerCase();if(k!==w&&map.has(k))return; // UK ghi "I" viết hoa
+      map.set(k,v.split(",")[0].replace(/\//g,"").trim().replace(/ɫ/g,"l"));
+    });
+    return map;
+  })().catch(e=>{delete ipaDicts[acc];throw e;});
+  return ipaDicts[acc];
+}
+/* dạng đọc yếu của vài từ chức năng hay gặp */
+const WEAK={a:"ə",an:"ən",the:"ðə",to:"tə",and:"ənd",of:"əv"};
+function wordIpa(w,next,map,acc){
+  if(w==="the"&&/^[aeiou]/.test(next))return "ði";
+  if(w==="to"&&(!next||/^[aeiou]/.test(next)))return "tu";
+  if(w==="of"&&acc==="us")return "əv";
+  if(WEAK[w]&&next)return WEAK[w];
+  if(map.has(w))return map.get(w);
+  if(w.endsWith("'s")&&map.has(w.slice(0,-2))){
+    const b=map.get(w.slice(0,-2));
+    return b+(/(s|z|ʃ|ʒ)$/.test(b)?"ɪz":/(p|t|k|f|θ)$/.test(b)?"s":"z");
+  }
+  const c=w.match(/^(.+)'(d|ll|ve|re)$/);
+  if(c&&map.has(c[1]))return map.get(c[1])+{d:"d",ll:"l",ve:"v",re:"ə"}[c[2]];
+  return null;
+}
+function toIpa(text,map,acc){
+  const words=text.replace(/[’‘]/g,"'").match(/[\p{L}\p{N}]+(?:'\p{L}+)*|[.,!?;:]/gu)||[];
+  let out="";
+  words.forEach((t,i)=>{
+    if(/^[.,!?;:]$/.test(t)){out+=t;return;}
+    const next=(words[i+1]||"").toLowerCase();
+    // không có trong từ điển (số, tên riêng…) thì giữ nguyên chữ
+    out+=(out?" ":"")+(wordIpa(t.toLowerCase(),/^\p{L}/u.test(next)?next:"",map,acc)??t);
+  });
+  return out;
+}
+function accentOf(it){
+  const sel=$("#ipaAccent").value;if(sel!=="auto")return sel;
+  const loc=isEdge()?it.voice:((speechVoice()||{}).lang||"en-US").replace("_","-");
+  return /^en-(US|CA|PH)/i.test(loc||"en-US")?"us":"uk";
+}
+function ipaLater(){clearTimeout(ipaT);ipaT=setTimeout(renderIpa,250);}
+async function renderIpa(){
+  $("#ipaRow").style.display=lang==="en"?"flex":"none";
+  const on=lang==="en"&&$("#ipaOn").checked;
+  const list=on?items():[],keep=new Set(list.map(x=>x.el));
+  [...ed.children].forEach(d=>{if(!keep.has(d))d.removeAttribute("data-ipa");});
+  try{
+    for(const it of list){
+      const acc=accentOf(it),map=await loadDict(acc);
+      if(!$("#ipaOn").checked||lang!=="en")return renderIpa();
+      it.el.setAttribute("data-ipa",acc.toUpperCase()+"  /"+toIpa(it.spoken,map,acc)+"/");
+    }
+  }catch(e){st("Không tải được từ điển IPA (kiểm tra mạng rồi bật lại).","err");}
+}
+$("#ipaOn").onchange=()=>{try{localStorage.setItem("ttsloop_ipa",$("#ipaOn").checked?"1":"0");}catch(e){}renderIpa();};
+$("#ipaAccent").onchange=()=>{try{localStorage.setItem("ttsloop_ipaacc",$("#ipaAccent").value);}catch(e){}renderIpa();};
+$("#ipaCopyBtn").onclick=async()=>{
+  if(!$("#ipaOn").checked){st("Bật \"Hiện IPA\" trước.","err");return;}
+  await renderIpa();
+  const t=items().map(x=>x.raw+"\n"+(x.el.getAttribute("data-ipa")||"")).join("\n\n");
+  try{await navigator.clipboard.writeText(t);st("Đã copy script + IPA.","ok");}catch(e){st("Trình duyệt không cho copy.","err");}
+};
+
 /* ===== audio ===== */
 function ensureAudio(){
   if(audioCtx)return;
@@ -378,6 +464,13 @@ async function ensureClip(meta){
   mem.set(key,e);idbPut({key,mp3,meta,ts:Date.now()});
   if(vstat[meta.voice]!==1){vstat[meta.voice]=1;saveStat();}
   return e;
+}
+
+/* ===== đẩy MP3 vừa tạo xuống panel A–B ===== */
+function pushClips(list){
+  const out=[];
+  list.forEach(it=>{const k=keyOf(metaFor(it.spoken,it.voice)),c=mem.get(k);if(c)out.push({key:k,name:it.spoken,data:c.mp3,on:true});});
+  if(out.length)document.dispatchEvent(new CustomEvent("tts:clips",{detail:out}));
 }
 
 /* ===== playback ===== */
@@ -430,7 +523,7 @@ async function play(it,loop){
       const meta=metaFor(it.spoken,it.voice);
       if(!mem.has(keyOf(meta)))st("Dòng "+(it.i+1)+" — đang tạo giọng "+vLabel(it.voice)+"…","",true);
       const clip=await ensureClip(meta);
-      stopAll();mark(it.el,loop);startBuf(clip.buffer,loop);
+      stopAll();mark(it.el,loop);startBuf(clip.buffer,loop);pushClips([it]);
       st(loop?"Đang lặp dòng "+(it.i+1)+" ∞":"Đang phát dòng "+(it.i+1),"ok");
     }catch(e){stopAll();st("Dòng "+(it.i+1)+" ("+vLabel(it.voice)+"): "+(e.message||"Lỗi."),"err");}
     finally{busy=false;}
@@ -454,6 +547,7 @@ function playAll(loop){
     const list=items();               // lấy lại items mỗi lần để phản ánh sửa đổi
     if(!list.length){stopSeq();stopAll();st("Không còn dòng nào.","err");return;}
     if(seqIdx>=list.length){
+      if(isEdge())pushClips(list);
       if(seqLoop){seqIdx=0;seqTimer=setTimeout(step,300);return;}
       stopSeq();stopAll();st("Đã phát xong tất cả.","ok");return;
     }
@@ -515,7 +609,7 @@ async function dlOne(it){
   if(busy)return;busy=true;
   try{ensureAudio();await audioCtx.resume();st("Đang chuẩn bị MP3…","",true);
     const clip=await ensureClip(metaFor(it.spoken,it.voice));
-    saveBlob(clip.mp3,safeName(it.spoken)+".mp3");st("Đã tải MP3 dòng "+(it.i+1)+".","ok");
+    saveBlob(clip.mp3,safeName(it.spoken)+".mp3");pushClips([it]);st("Đã tải MP3 dòng "+(it.i+1)+".","ok");
   }catch(e){st("Dòng "+(it.i+1)+": "+(e.message||"Lỗi tải."),"err");}
   finally{busy=false;}
 }
@@ -539,6 +633,7 @@ async function batch(merge){
       saveBlob(all,"ttsloop-all-"+parts.length+"sentences.mp3");
     }
     dlBar.style.width="100%";
+    pushClips(its);
     if(failed.length)st((merge?"Đã tải ":"Đã tạo ")+parts.length+"/"+its.length+" câu. Lỗi: "+failed.slice(0,3).join(", "),"err");
     else st(merge?"Đã tải "+parts.length+" câu → 1 MP3.":"Đã tạo sẵn "+parts.length+" câu.","ok");
   }catch(e){st(e.message||"Lỗi.","err");}
@@ -636,6 +731,7 @@ function refreshVoices(){
   $("#rotateRow").style.display=edge?"flex":"none";
   $("#vtools").style.display=edge?"block":"none";
   rotatePicks.style.display=(edge&&rotate)?"block":"none";
+  ipaLater();
 }
 function modeBadge(){
   $("#modeBadge").className="mode"+(isEdge()?" ms":"");
@@ -652,7 +748,7 @@ $("#langTabs").addEventListener("click",e=>{
   stopAll();lang=t.dataset.lang;refreshVoices();
 });
 voiceEl.onchange=()=>{saved[lang+(isEdge()?"|ms":"|dev")]=voiceEl.value;if(playing){stopAll();st("Đã đổi giọng. Bấm ▶ để nghe lại.");}refreshVoices();};
-rotEl.onchange=()=>{rotate=rotEl.checked;rotatePicks.style.display=(isEdge()&&rotate)?"block":"none";stopAll();};
+rotEl.onchange=()=>{rotate=rotEl.checked;rotatePicks.style.display=(isEdge()&&rotate)?"block":"none";stopAll();ipaLater();};
 hideEl.onchange=()=>{try{localStorage.setItem("ttsloop_hidebad",hideEl.checked?"1":"0");}catch(e){}refreshVoices();};
 volEl.oninput=()=>{const v=parseInt(volEl.value,10);$("#volVal").textContent=v+"%";$("#volVal").classList.toggle("boost",v>100);vol();volHint();};
 rateEl.oninput=()=>{const v=parseInt(rateEl.value,10);$("#rateVal").textContent=(v>=0?"+":"")+v+"%";};
@@ -673,7 +769,7 @@ $("#pregenBtn").onclick=()=>batch(false);
 $("#dlAllBtn").onclick=()=>batch(true);
 $("#stopBtn").onclick=()=>{stopAll();st("Đã dừng.");};
 $("#clearBtn").onclick=async()=>{
-  stopAll();mem.clear();ed.innerHTML="<div><br></div>";normalize();
+  stopAll();mem.clear();ed.innerHTML="<div><br></div>";normalize();ipaLater();
   await idbClear();try{localStorage.removeItem("ttsloop_html");}catch(e){}
   st("Đã xoá văn bản và cache.");
 };
@@ -685,14 +781,15 @@ try{const c=JSON.parse(localStorage.getItem("ttsloop_colors")||"null");if(Array.
 try{const h=localStorage.getItem("ttsloop_html");if(h)ed.innerHTML=h;}catch(e){}
 try{const s=JSON.parse(localStorage.getItem("ttsloop_vstat")||"null");if(s&&typeof s==="object")vstat=s;}catch(e){}
 try{hideEl.checked=localStorage.getItem("ttsloop_hidebad")==="1";}catch(e){}
+try{$("#ipaOn").checked=localStorage.getItem("ttsloop_ipa")==="1";$("#ipaAccent").value=localStorage.getItem("ttsloop_ipaacc")||"auto";}catch(e){}
 renderHl();modeBadge();volHint();refreshVoices();normalize();
 loadLive().then(refreshVoices);
 
 // khôi phục lựa chọn giọng nữ/nam + lưu khi đổi
 try{const f=localStorage.getItem("ttsloop_voiceF");if(f)voiceFEl.value=f;}catch(e){}
 try{const m=localStorage.getItem("ttsloop_voiceM");if(m)voiceMEl.value=m;}catch(e){}
-voiceFEl.onchange=()=>{try{localStorage.setItem("ttsloop_voiceF",voiceFEl.value);}catch(e){}if(playing)stopAll();};
-voiceMEl.onchange=()=>{try{localStorage.setItem("ttsloop_voiceM",voiceMEl.value);}catch(e){}if(playing)stopAll();};
+voiceFEl.onchange=()=>{try{localStorage.setItem("ttsloop_voiceF",voiceFEl.value);}catch(e){}if(playing)stopAll();ipaLater();};
+voiceMEl.onchange=()=>{try{localStorage.setItem("ttsloop_voiceM",voiceMEl.value);}catch(e){}if(playing)stopAll();ipaLater();};
 })();
 </script>
 <!-- TTS Loop: dán toàn bộ khối này ngay TRƯỚC </body> -->
@@ -719,7 +816,7 @@ document.body.insertAdjacentHTML("beforeend",`
   <input type="range" id="mgGap" min="0" max="3" step="0.1" value="0.5">
   <div class="toolbar"><button class="tbtn b" data-m="merge">Ghép file</button><button class="tbtn" data-m="save">Tải MP3</button></div>
   <canvas id="mgWave"></canvas>
-  <div class="hint" id="mgInfo">Chọn nguồn rồi bấm "Ghép file". Trên sóng âm: chạm để tua, kéo để chọn đoạn A–B.</div>
+  <div class="hint" id="mgInfo">MP3 tạo ở khung văn bản sẽ tự hiện sóng âm tại đây. Trên sóng âm: chạm để tua, kéo để chọn đoạn A–B.</div>
   <div class="toolbar mt">
     <button class="tbtn a" data-m="play">▶ Phát / Tạm dừng</button>
     <button class="tbtn" data-m="a">Đặt A</button>
@@ -774,7 +871,9 @@ $("#mgFile").onchange=async e=>{
 };
 
 /* ---- ghép ---- */
+let job=0,lastSig="";
 async function merge(){
+  const my=++job;lastSig="";
   const use=clips.filter(c=>c.on);if(!use.length)return info("Chưa có đoạn nào được chọn.");
   pause();info("Đang ghép…");
   const dec=new OfflineAudioContext(1,1,24000),parts=[];
@@ -782,6 +881,7 @@ async function merge(){
     try{parts.push(await dec.decodeAudioData(c.data.slice(0)));}
     catch(e){return info("Không đọc được: "+c.name);}
   }
+  if(my!==job)return; // đã có lần ghép mới hơn
   const sr=24000,g=Math.round(gapV()*sr),len=parts.reduce((n,p)=>n+p.length,0)+g*(parts.length-1);
   buf=dec.createBuffer(1,len,sr);const out=buf.getChannelData(0);let o=0;marks=[];
   parts.forEach(p=>{marks.push(o/sr);
@@ -858,6 +958,15 @@ async function save(){
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(out,{type:"audio/mpeg"}));
   a.download="ttsloop-ghep.mp3";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);info("Đã tải ttsloop-ghep.mp3.");
 }
+
+/* nhận MP3 từ khung văn bản: tự ghép và vẽ sóng âm */
+document.addEventListener("tts:clips",async e=>{
+  const sig=e.detail.map(c=>c.key).join("|");
+  if(sig===lastSig&&buf)return; // cùng nội dung: giữ nguyên đoạn A–B đang chọn
+  clips=e.detail;renderList();
+  await merge();
+  if(clips===e.detail)lastSig=sig;
+});
 
 $("#mgGap").oninput=()=>{$("#mgGapVal").textContent=gapV().toFixed(1)+"s";if(buf)info("Bấm \"Ghép file\" lại để áp dụng khoảng nghỉ mới.");};
 card.addEventListener("click",e=>{
