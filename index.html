@@ -695,5 +695,189 @@ voiceFEl.onchange=()=>{try{localStorage.setItem("ttsloop_voiceF",voiceFEl.value)
 voiceMEl.onchange=()=>{try{localStorage.setItem("ttsloop_voiceM",voiceMEl.value);}catch(e){}if(playing)stopAll();};
 })();
 </script>
+<!-- TTS Loop: dán toàn bộ khối này ngay TRƯỚC </body> -->
+<script>
+(()=>{
+/* tạo CSS và giao diện panel */
+document.head.insertAdjacentHTML("beforeend",`<style>
+#mgWave{width:100%;height:120px;display:block;background:#0e1118;border:1px solid var(--line);border-radius:12px;touch-action:none;cursor:crosshair;margin:10px 0 6px}
+#mgList{max-height:220px;overflow-y:auto;font-size:13px}
+.mgi{display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}
+.mgi span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>`);
+document.body.insertAdjacentHTML("beforeend",`
+<div class="card" id="mgCard">
+  <span class="label">Ghép MP3 thành một file</span>
+  <div class="toolbar">
+    <button class="tbtn a" data-m="lines">Lấy theo dòng văn bản</button>
+    <button class="tbtn" data-m="all">Lấy tất cả đã tạo</button>
+    <button class="tbtn" data-m="file">+ Thêm file MP3</button>
+  </div>
+  <input type="file" id="mgFile" accept="audio/*" multiple hidden>
+  <div id="mgList"></div>
+  <div class="mt sliderhead"><span>Khoảng nghỉ giữa các đoạn</span><span class="sliderval" id="mgGapVal">0.5s</span></div>
+  <input type="range" id="mgGap" min="0" max="3" step="0.1" value="0.5">
+  <div class="toolbar"><button class="tbtn b" data-m="merge">Ghép file</button><button class="tbtn" data-m="save">Tải MP3</button></div>
+  <canvas id="mgWave"></canvas>
+  <div class="hint" id="mgInfo">Chọn nguồn rồi bấm "Ghép file". Trên sóng âm: chạm để tua, kéo để chọn đoạn A–B.</div>
+  <div class="toolbar mt">
+    <button class="tbtn a" data-m="play">▶ Phát / Tạm dừng</button>
+    <button class="tbtn" data-m="a">Đặt A</button>
+    <button class="tbtn" data-m="b">Đặt B</button>
+    <button class="tbtn" data-m="noab">Bỏ A–B</button>
+    <button class="tbtn" data-m="loop">🔁 Lặp: bật</button>
+  </div>
+</div>
+`);
+const $=s=>document.querySelector(s),card=$("#mgCard"),cv=$("#mgWave"),list=$("#mgList");
+$("#editor").closest(".card").after(card);
+let clips=[],buf=null,marks=[],ctx,gain,src=null,pos=0,t0=0,A=null,B=null,loop=true,drag=null,peaks=[];
+const info=m=>$("#mgInfo").textContent=m;
+const fmt=s=>Math.floor(s/60)+":"+(s%60).toFixed(1).padStart(4,"0");
+const gapV=()=>+$("#mgGap").value;
+
+/* ---- nguồn: cache IndexedDB của app ---- */
+const cached=()=>new Promise(res=>{
+  const r=indexedDB.open("ttsloop",1);
+  r.onupgradeneeded=()=>r.result.createObjectStore("clips",{keyPath:"key"});
+  r.onerror=()=>res([]);
+  r.onsuccess=()=>{const d=r.result,q=d.transaction("clips").objectStore("clips").getAll();
+    q.onsuccess=()=>{d.close();res(q.result.sort((a,b)=>a.ts-b.ts));};q.onerror=()=>{d.close();res([]);};};
+});
+const lineTexts=()=>[...$("#editor").children].map(d=>{const c=d.cloneNode(true);c.querySelectorAll(".ctl").forEach(x=>x.remove());
+  return c.textContent.replace(/\u200b/g,"").replace(/^\s*\d+\s*[.\)\）:：、．。\-]+\s+/,"").trim();}).filter(Boolean);
+const bare=s=>s.replace(/^[^:：]{1,30}[:：]\s*/,"").replace(/^["“”']+|["“”']+$/g,"").trim();
+const item=r=>({name:r.meta.text,data:r.mp3,on:true});
+async function load(mode){
+  const all=await cached();let missing=0;
+  if(mode==="all")clips=all.map(item);
+  else{clips=[];lineTexts().forEach(t=>{
+    const hit=[...all].reverse().find(r=>r.meta.text===t)||[...all].reverse().find(r=>r.meta.text===bare(t));
+    hit?clips.push(item(hit)):missing++;});}
+  renderList();
+  info(clips.length+" đoạn"+(missing?" · "+missing+" dòng chưa tạo (bấm Pre‑generate trước)":"")+". Bấm \"Ghép file\".");
+}
+function renderList(){
+  list.innerHTML="";
+  clips.forEach((c,i)=>{
+    const row=document.createElement("div");row.className="mgi";
+    row.innerHTML='<input type="checkbox"><span></span><button class="tbtn">↑</button><button class="tbtn">↓</button>';
+    const [ck,nm,up,dn]=row.children;ck.checked=c.on;ck.onchange=()=>c.on=ck.checked;
+    nm.textContent=(i+1)+". "+c.name;
+    const move=j=>{if(j<0||j>=clips.length)return;[clips[i],clips[j]]=[clips[j],clips[i]];renderList();};
+    up.onclick=()=>move(i-1);dn.onclick=()=>move(i+1);list.appendChild(row);
+  });
+}
+$("#mgFile").onchange=async e=>{
+  for(const f of e.target.files)clips.push({name:f.name,data:await f.arrayBuffer(),on:true});
+  e.target.value="";renderList();
+};
+
+/* ---- ghép ---- */
+async function merge(){
+  const use=clips.filter(c=>c.on);if(!use.length)return info("Chưa có đoạn nào được chọn.");
+  pause();info("Đang ghép…");
+  const dec=new OfflineAudioContext(1,1,24000),parts=[];
+  for(const c of use){
+    try{parts.push(await dec.decodeAudioData(c.data.slice(0)));}
+    catch(e){return info("Không đọc được: "+c.name);}
+  }
+  const sr=24000,g=Math.round(gapV()*sr),len=parts.reduce((n,p)=>n+p.length,0)+g*(parts.length-1);
+  buf=dec.createBuffer(1,len,sr);const out=buf.getChannelData(0);let o=0;marks=[];
+  parts.forEach(p=>{marks.push(o/sr);
+    for(let ch=0;ch<p.numberOfChannels;ch++){const d=p.getChannelData(ch);for(let i=0;i<d.length;i++)out[o+i]+=d[i]/p.numberOfChannels;}
+    o+=p.length+g;});
+  pos=0;A=B=null;peaks=[];draw();info("Đã ghép "+parts.length+" đoạn · "+fmt(buf.duration));
+}
+
+/* ---- phát + A-B ---- */
+const hasAB=()=>A!=null&&B!=null&&B-A>.05;
+function now(){
+  if(!src)return pos;
+  let t=t0+ctx.currentTime-src.started;
+  const s=hasAB()?A:0,e=hasAB()?B:buf.duration;
+  if(loop&&t>=e)t=s+(t-s)%(e-s);
+  return Math.min(t,buf.duration);
+}
+function pause(){if(!src)return;pos=now();src.onended=null;src.stop();src=null;draw();}
+async function play(){
+  if(!buf)return info("Hãy ghép file trước.");
+  $("#stopBtn").click();
+  if(!ctx){ctx=new(window.AudioContext||window.webkitAudioContext)();gain=ctx.createGain();gain.connect(ctx.destination);}
+  await ctx.resume();pause();
+  gain.gain.value=Math.min(5,$("#vol").value/100);
+  const s=hasAB()?A:0,e=hasAB()?B:buf.duration;
+  if(pos<s||pos>=e-.02)pos=s;
+  src=ctx.createBufferSource();src.buffer=buf;src.connect(gain);
+  if(loop){src.loop=true;src.loopStart=s;src.loopEnd=e;src.start(0,pos);}
+  else{src.start(0,pos,e-pos);src.onended=()=>{src=null;pos=s;draw();};}
+  t0=pos;src.started=ctx.currentTime;tick();
+}
+const tick=()=>{draw();if(src)requestAnimationFrame(tick);};
+const restart=()=>{if(src){pause();play();}else draw();};
+
+/* ---- sóng âm ---- */
+function draw(){
+  const w=cv.clientWidth,h=cv.clientHeight,r=devicePixelRatio||1;
+  if(cv.width!==Math.round(w*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r);peaks=[];}
+  const g=cv.getContext("2d");g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);
+  if(!buf)return;
+  if(!peaks.length){const d=buf.getChannelData(0),n=Math.floor(w/3),step=d.length/n;
+    for(let i=0;i<n;i++){let m=0;for(let k=Math.floor(i*step);k<(i+1)*step&&k<d.length;k++)m=Math.max(m,Math.abs(d[k]));peaks.push(m);}}
+  const x=t=>t/buf.duration*w,t=now();
+  if(hasAB()){g.fillStyle="rgba(255,122,69,.22)";g.fillRect(x(A),0,x(B)-x(A),h);}
+  peaks.forEach((p,i)=>{g.fillStyle=i*3<x(t)?"#37d2c4":"#4a5266";const ph=Math.max(2,p*(h-16));g.fillRect(i*3,(h-ph)/2,2,ph);});
+  g.fillStyle="#8b93a7";marks.forEach(m=>g.fillRect(x(m),h-6,1,6));
+  g.font="bold 11px sans-serif";
+  [["A",A],["B",B]].forEach(([n,v])=>{if(v==null)return;g.fillStyle="#ff7a45";g.fillRect(x(v)-1,0,2,h);g.fillText(n,Math.min(w-9,x(v)+3),11);});
+  g.fillStyle="#fff";g.fillRect(x(t),0,1.5,h);
+}
+const at=e=>{const r=cv.getBoundingClientRect();return Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*buf.duration;};
+cv.onpointerdown=e=>{if(!buf)return;cv.setPointerCapture(e.pointerId);drag={x:e.clientX,t:at(e),moved:false};};
+cv.onpointermove=e=>{if(!drag)return;if(Math.abs(e.clientX-drag.x)>6)drag.moved=true;
+  if(drag.moved){const t=at(e);A=Math.min(t,drag.t);B=Math.max(t,drag.t);draw();}};
+cv.onpointerup=()=>{if(!drag)return;const d=drag;drag=null;const on=!!src;pause();
+  pos=d.moved?A:d.t;if(!d.moved&&hasAB()&&(pos<A||pos>B))A=B=null;
+  if(d.moved)info("Đoạn A–B: "+fmt(A)+" → "+fmt(B));on?play():draw();};
+addEventListener("resize",draw);
+
+/* ---- xuất MP3 ---- */
+const lib=()=>window.lamejs?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement("script");
+  s.src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.0/lame.min.js";s.onload=ok;s.onerror=no;document.head.appendChild(s);});
+async function save(){
+  if(!buf)return info("Hãy ghép file trước.");
+  try{await lib();}catch(e){return info("Không tải được bộ mã hoá MP3 (cần mạng).");}
+  const d=buf.getChannelData(0),enc=new lamejs.Mp3Encoder(1,24000,64),out=[];
+  for(let i=0;i<d.length;i+=1152){
+    const s=d.subarray(i,i+1152),pcm=new Int16Array(s.length);
+    for(let k=0;k<s.length;k++)pcm[k]=Math.max(-1,Math.min(1,s[k]))*32767;
+    out.push(enc.encodeBuffer(pcm));
+    if(i%(1152*200)===0){info("Đang xuất "+Math.round(i/d.length*100)+"%…");await new Promise(r=>setTimeout(r));}
+  }
+  out.push(enc.flush());
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(out,{type:"audio/mpeg"}));
+  a.download="ttsloop-ghep.mp3";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);info("Đã tải ttsloop-ghep.mp3.");
+}
+
+$("#mgGap").oninput=()=>{$("#mgGapVal").textContent=gapV().toFixed(1)+"s";if(buf)info("Bấm \"Ghép file\" lại để áp dụng khoảng nghỉ mới.");};
+card.addEventListener("click",e=>{
+  const b=e.target.closest("[data-m]");if(!b)return;const m=b.dataset.m;
+  if(m==="lines"||m==="all")load(m);
+  else if(m==="file")$("#mgFile").click();
+  else if(m==="merge")merge();
+  else if(m==="save")save();
+  else if(m==="play")src?pause():play();
+  else if(!buf)info("Hãy ghép file trước.");
+  else if(m==="loop"){const on=!!src;pause();loop=!loop;b.textContent="🔁 Lặp: "+(loop?"bật":"tắt");if(on)play();}
+  else{const t=now();
+    if(m==="a"){A=t;if(B!=null&&B<=A)B=buf.duration;}
+    else if(m==="b"){B=t;if(A==null||A>=B)A=0;}
+    else A=B=null;
+    restart();}
+});
+/* dừng panel khi app chính phát */
+document.addEventListener("click",e=>{if(e.isTrusted&&e.target.closest("#playAllBtn,#loopAllBtn,#stopBtn,#editor .ctl,#clearBtn"))pause();},true);
+})();
+</script>
 </body>
 </html>
