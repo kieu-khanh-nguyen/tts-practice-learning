@@ -9,25 +9,29 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
 body{background:radial-gradient(ellipse 150% 55% at 25% 118%,#59b52d 0 58%,transparent 59%),radial-gradient(ellipse 120% 45% at 90% 125%,#3f9a21 0 60%,transparent 61%),linear-gradient(#2a68d8 0%,#6fa8ee 55%,#cfe5fb 100%) fixed;color:var(--text);font-family:Tahoma,"Segoe UI",Verdana,Arial,sans-serif;font-size:15px;line-height:1.5;min-height:100dvh;padding:20px 12px 76px}
-.wrap{max-width:680px;margin:0 auto}
-.brandrow{display:flex;align-items:center;gap:12px;margin-bottom:10px;padding:10px 14px;border-radius:8px;background:linear-gradient(#3C81F3 0%,#245EDC 50%,#1A44B0 100%);border:2px solid #0A246A;box-shadow:2px 3px 0 rgba(0,0,0,.35)}
-.logo{width:44px;height:44px;border-radius:8px;background:linear-gradient(145deg,#6BD14F,#1E8E1E);border:2px solid #fff;display:grid;place-items:center;flex:none}
-.logo svg{width:26px;height:26px}
-h1{font-family:inherit;font-weight:700;font-size:24px;margin:0;color:#fff;text-shadow:1px 1px 0 #0F1089}
-.sub{color:#fff;font-size:14px;text-shadow:1px 1px 0 #0F1089}
-.mode{display:inline-flex;align-items:center;gap:7px;margin:0 0 12px;padding:6px 12px;font-size:14px;font-weight:700;color:#000;border:1px solid #000;background:#FFFFE1;box-shadow:2px 2px 0 rgba(0,0,0,.35)}
+.wrap{max-width:1180px;margin:0 auto}
+.layout{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:0 18px;align-items:start}
+.side,.main{min-width:0}
+@media (max-width:900px){
+  .layout{display:flex;flex-direction:column}
+  .side,.main{display:contents}
+  .c-lang{order:1}.c-text{order:2}#mgCard{order:3}.c-audio{order:4}.c-worker{order:5}details{order:6}
+  body{font-size:15px}
+}
+.brandrow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;margin-bottom:16px;padding:8px 14px;border-radius:8px 8px 0 0;background:linear-gradient(#0997FF 0%,#0053EE 10%,#0050EE 45%,#0066FF 88%,#003DD7 100%);border:3px solid #0A3FC8;box-shadow:3px 4px 0 rgba(0,0,0,.35)}
+h1{font-family:inherit;font-weight:700;font-size:20px;line-height:1.2;margin:0;color:#fff;text-shadow:1px 1px 0 #0F1089}
+.sub{color:#fff;font-size:13px;text-shadow:1px 1px 0 #0F1089}
+.mode{display:inline-flex;align-items:center;gap:7px;margin:0;padding:6px 12px;font-size:14px;font-weight:700;color:#000;border:1px solid #000;background:#FFFFE1;box-shadow:2px 2px 0 rgba(0,0,0,.35)}
 .mode .d{width:10px;height:10px;border-radius:50%;background:#1a8f1a;border:1px solid #000}.mode.ms .d{background:#2a62d8}
 .card{background:var(--panel);border:3px solid #0A3FC8;border-top:0;border-radius:8px 8px 0 0;padding:12px;margin-bottom:16px;box-shadow:3px 4px 0 rgba(0,0,0,.35)}
 .tb{display:flex;align-items:center;gap:4px;margin:0 -12px 12px;padding:6px 6px 6px 10px;min-height:32px;border-radius:6px 6px 0 0;color:#fff;font-weight:700;font-size:15px;text-shadow:1px 1px 0 #0F1089;background:linear-gradient(#0997FF 0%,#0053EE 10%,#0050EE 45%,#0066FF 88%,#005BFF 94%,#003DD7 100%)}
 .tb span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.wb{flex:none;width:22px;height:22px;border:1px solid #fff;border-radius:3px;background:linear-gradient(#5b8cf5,#2358d8);display:grid;place-items:center;font:700 12px/1 Tahoma,sans-serif;font-style:normal;text-shadow:none}
-.wb.x{background:linear-gradient(#e9876b,#c1371a)}
 .label{display:block;font-size:14px;font-weight:700;color:#000;margin-bottom:6px}
 .mt{margin-top:14px}
-.lang-tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;padding-top:3px;border-bottom:1px solid #919B9C}
-.ltab{flex:none;padding:7px 14px;cursor:pointer;background:linear-gradient(#fff,#ECEBE5);border:1px solid #919B9C;border-bottom:0;border-radius:4px 4px 0 0;color:#000;font-weight:600;font-size:14px;user-select:none;position:relative;top:1px}
+.lang-tabs{display:flex;flex-wrap:wrap;gap:4px}
+.ltab{flex:none;padding:7px 14px;cursor:pointer;background:linear-gradient(#fff,#ECEBE5);border:1px solid #919B9C;border-radius:4px;color:#000;font-weight:600;font-size:14px;user-select:none}
 .ltab:hover{border-top-color:#FFC73C;box-shadow:inset 0 2px 0 #FFC73C}
-.ltab.active{background:#fff;color:#000;font-weight:700;box-shadow:inset 0 3px 0 #FFC73C;border-top-color:#E68B2C;padding-bottom:9px;top:1px}
+.ltab.active{background:#fff;color:#000;font-weight:700;box-shadow:inset 0 3px 0 #FFC73C;border-color:#E68B2C}
 select,input[type=text]{width:100%;background:#fff;border:1px solid #7F9DB9;border-radius:0;color:#000;padding:8px 10px;font:inherit;font-size:15px;outline:none}
 select:focus,input[type=text]:focus{border-color:#316AC5;box-shadow:0 0 0 1px #316AC5}
 .row{display:flex;gap:12px}.row>div{flex:1}
@@ -58,7 +62,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:24px;border-radius:3px;bac
 .vsum{font-size:13.5px;color:#000;margin:10px 0 12px;line-height:1.6}
 .vsum b{color:#000}
 
-#editor{min-height:300px;max-height:70dvh;overflow-y:auto;background:#fff;color:#000;border:2px inset #7F9DB9;border-radius:0;padding:10px;font-size:18px;line-height:1.8;outline:none;white-space:pre-wrap;word-break:break-word}
+#editor{min-height:380px;max-height:62dvh;overflow-y:auto;background:#fff;color:#000;border:2px inset #7F9DB9;border-radius:0;padding:10px;font-size:18px;line-height:1.8;outline:none;white-space:pre-wrap;word-break:break-word}
 #editor:focus{border-color:#316AC5}
 #editor>div{padding:2px 8px;border:1px solid transparent;border-left:5px solid transparent;border-bottom:1px dotted #C9D3E3}
 #editor>div.active{background:#D3E3FB;border-color:#316AC5;border-left-width:5px}
@@ -92,13 +96,14 @@ details code{background:#fff;border:1px solid #ACA899;padding:0 4px}
 <body>
 <div class="wrap">
   <div class="brandrow">
-    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4h4l5 5V5L7 10H3z"/><path d="M16 8a5 5 0 0 1 0 8"/><path d="M19 5a9 9 0 0 1 0 14"/></svg></div>
     <div><h1>TTS Loop</h1><div class="sub">Listening &amp; Reading Practice</div></div>
+    <div class="mode" id="modeBadge"><span class="d"></span><span id="modeText">Device voice</span></div>
   </div>
-  <div class="mode" id="modeBadge"><span class="d"></span><span id="modeText">Device voice</span></div>
 
-  <div class="card">
-    <div class="tb" aria-hidden="true"><span>Ngôn ngữ &amp; giọng đọc</span><i class="wb">_</i><i class="wb">□</i><i class="wb x">✕</i></div>
+  <div class="layout">
+  <div class="side">
+  <div class="card c-lang">
+    <div class="tb" aria-hidden="true"><span>Ngôn ngữ &amp; giọng đọc</span></div>
     <span class="label">Ngôn ngữ</span>
     <div class="lang-tabs" id="langTabs">
       <div class="ltab active" data-lang="en">🇬🇧 EN</div><div class="ltab" data-lang="vi">🇻🇳 VI</div><div class="ltab" data-lang="ja">🇯🇵 JA</div><div class="ltab" data-lang="ko">🇰🇷 KO</div><div class="ltab" data-lang="zh">🇨🇳 ZH</div><div class="ltab" data-lang="fr">🇫🇷 FR</div><div class="ltab" data-lang="es">🇪🇸 ES</div><div class="ltab" data-lang="de">🇩🇪 DE</div>
@@ -132,11 +137,32 @@ details code{background:#fff;border:1px solid #ACA899;padding:0 4px}
       </div>
       <div class="hint">Mỗi ô liệt kê đủ cả giọng nữ ♀ và nam ♂ (cùng vùng với giọng đang chọn), nên có thể chọn nữ–nữ, nam–nam hoặc đảo vai. Để "(tự động)" = A nữ, B nam. Tag có ghi Male/Female/Nam/Nữ sẽ dùng giọng có giới tính khớp.</div>
     </div>
-    </div>
   </div>
 
-  <div class="card">
-    <div class="tb" aria-hidden="true"><span>Văn bản luyện nghe</span><i class="wb">_</i><i class="wb">□</i><i class="wb x">✕</i></div>
+  <div class="card c-audio">
+    <div class="tb" aria-hidden="true"><span>Âm lượng &amp; tốc độ</span></div>
+    <div class="sliderhead"><span class="label" style="margin:0">Âm lượng</span><span class="sliderval" id="volVal">100%</span></div>
+    <input type="range" id="vol" min="10" max="500" step="5" value="100">
+    <div class="hint" id="volHint">Trên 100% chỉ dùng được với Microsoft Neural.</div>
+    <div class="row mt">
+      <div><div class="sliderhead"><span class="label" style="margin:0">Tốc độ</span><span class="sliderval" id="rateVal">0%</span></div><input type="range" id="rate" min="-50" max="100" step="5" value="0"></div>
+      <div><div class="sliderhead"><span class="label" style="margin:0">Cao độ</span><span class="sliderval" id="pitchVal">0</span></div><input type="range" id="pitch" min="-50" max="50" step="5" value="0"></div>
+    </div>
+    <div class="mt"><div class="sliderhead"><span class="label" style="margin:0">Nghỉ giữa các lần lặp</span><span class="sliderval" id="gapVal">0.0s</span></div><input type="range" id="gap" min="0" max="5" step="0.5" value="0"></div>
+    <label class="toggle mt"><input type="checkbox" id="limiter" checked><span class="knob"></span><span>Chống vỡ tiếng (compressor)</span></label>
+  </div>
+
+  <div class="card c-worker">
+    <div class="tb" aria-hidden="true"><span>Microsoft Neural Worker</span></div>
+    <label class="label" for="worker">URL Worker (tuỳ chọn)</label>
+    <input type="text" id="worker" placeholder="https://your-worker-name.workers.dev" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div class="hint">Để trống = giọng của thiết bị. Dán URL Worker để mở Microsoft Neural + tải MP3 + âm lượng &gt;100% + kiểm tra giọng.</div>
+  </div>
+
+  </div>
+  <div class="main">
+  <div class="card c-text">
+    <div class="tb" aria-hidden="true"><span>Văn bản luyện nghe</span></div>
     <label class="label">Văn bản · sửa trực tiếp · ▶ phát · 🔁 lặp · ⬇ tải MP3</label>
     <div class="toolbar">
       <button class="tbtn a" id="playAllBtn">▶ Phát tất cả</button>
@@ -156,26 +182,6 @@ details code{background:#fff;border:1px solid #ACA899;padding:0 4px}
     <div class="status" id="status">Dán câu vào khung rồi bấm ▶ hoặc 🔁 cuối mỗi dòng.</div>
   </div>
 
-  <div class="card">
-    <div class="tb" aria-hidden="true"><span>Âm lượng &amp; tốc độ</span><i class="wb">_</i><i class="wb">□</i><i class="wb x">✕</i></div>
-    <div class="sliderhead"><span class="label" style="margin:0">Âm lượng</span><span class="sliderval" id="volVal">100%</span></div>
-    <input type="range" id="vol" min="10" max="500" step="5" value="100">
-    <div class="hint" id="volHint">Trên 100% chỉ dùng được với Microsoft Neural.</div>
-    <div class="row mt">
-      <div><div class="sliderhead"><span class="label" style="margin:0">Tốc độ</span><span class="sliderval" id="rateVal">0%</span></div><input type="range" id="rate" min="-50" max="100" step="5" value="0"></div>
-      <div><div class="sliderhead"><span class="label" style="margin:0">Cao độ</span><span class="sliderval" id="pitchVal">0</span></div><input type="range" id="pitch" min="-50" max="50" step="5" value="0"></div>
-    </div>
-    <div class="mt"><div class="sliderhead"><span class="label" style="margin:0">Nghỉ giữa các lần lặp</span><span class="sliderval" id="gapVal">0.0s</span></div><input type="range" id="gap" min="0" max="5" step="0.5" value="0"></div>
-    <label class="toggle mt"><input type="checkbox" id="limiter" checked><span class="knob"></span><span>Chống vỡ tiếng (compressor)</span></label>
-  </div>
-
-  <div class="card">
-    <div class="tb" aria-hidden="true"><span>Microsoft Neural Worker</span><i class="wb">_</i><i class="wb">□</i><i class="wb x">✕</i></div>
-    <label class="label" for="worker">Microsoft Neural Worker (tuỳ chọn)</label>
-    <input type="text" id="worker" placeholder="https://your-worker-name.workers.dev" autocomplete="off" autocapitalize="off" spellcheck="false">
-    <div class="hint">Để trống = giọng của thiết bị. Dán URL Worker để mở Microsoft Neural + tải MP3 + âm lượng &gt;100% + kiểm tra giọng.</div>
-  </div>
-
   <details>
     <summary>❓ Hướng dẫn &amp; Trợ giúp</summary>
     <p><b>Sửa:</b> gõ trực tiếp trong khung. <b>Enter</b> = tách câu, <b>Backspace</b> đầu dòng = gộp câu.</p>
@@ -186,10 +192,12 @@ details code{background:#fff;border:1px solid #ACA899;padding:0 4px}
     <p><b>Nhiều giọng:</b> bật công tắc (cần Worker). Chọn giọng nữ và giọng nam cụ thể; dòng chẵn đọc bằng giọng nữ, dòng lẻ bằng giọng nam. Tag hỗ trợ nhiều dạng: <code>A (Male): "..."</code>, <code>B (Female): "..."</code>, <code>a: turn 1</code>, <code>b: turn 2</code>. Nếu tag ghi rõ giới tính (Male/Female/nam/nữ) thì dùng đúng giọng đã chọn; nếu không thì xen kẽ theo thứ tự tag. Tag và dấu ngoặc kép không được đọc ra.</p>
     <p><b>Tạo Worker:</b> <a href="https://dash.cloudflare.com" target="_blank">dash.cloudflare.com</a> → Workers → Create → dán <code>worker.js</code> → Deploy → copy URL.</p>
   </details>
+  </div>
+  </div>
 </div>
 
 <div id="hlbar"></div>
-<div id="taskbar"><div class="start">⊞ start</div><div class="task">TTS Loop · Listening &amp; Reading</div><div class="clock" id="xpClock">--:--</div></div>
+<div id="taskbar"><div class="start">start</div><div class="task">TTS Loop · Listening &amp; Reading</div><div class="clock" id="xpClock">--:--</div></div>
 <script>(function(){var c=document.getElementById("xpClock");function t(){var d=new Date();c.textContent=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")}t();setInterval(t,20000)})();</script>
 
 
@@ -841,7 +849,7 @@ document.head.insertAdjacentHTML("beforeend",`<style>
 </style>`);
 document.body.insertAdjacentHTML("beforeend",`
 <div class="card" id="mgCard">
-  <div class="tb" aria-hidden="true"><span>Ghép MP3 thành một file</span><i class="wb">_</i><i class="wb">□</i><i class="wb x">✕</i></div>
+  <div class="tb" aria-hidden="true"><span>Ghép MP3 thành một file</span></div>
   <div class="toolbar">
     <button class="tbtn a" data-m="lines">Lấy theo dòng văn bản</button>
     <button class="tbtn" data-m="all">Lấy tất cả đã tạo</button>
