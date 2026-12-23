@@ -216,9 +216,9 @@ const RAW={
  en:["en-US|F:Aria,Jenny,Michelle,Emma,Ava,Ana,EmmaMultilingual,AvaMultilingual|M:Guy,Davis,Christopher,Eric,Andrew,Brian,Roger,Steffan,AndrewMultilingual,BrianMultilingual",
   "en-GB|F:Sonia,Libby,Maisie|M:Ryan,Thomas","en-AU|F:Natasha|M:William","en-CA|F:Clara|M:Liam","en-IN|F:Neerja|M:Prabhat","en-IE|F:Emily|M:Connor",
   "en-NZ|F:Molly|M:Mitchell","en-SG|F:Luna|M:Wayne","en-ZA|F:Leah|M:Luke","en-HK|F:Yan|M:Sam","en-KE|F:Asilia|M:Chilemba","en-NG|F:Ezinne|M:Abeo","en-PH|F:Rosa|M:James","en-TZ|F:Imani|M:Elimu"],
- vi:["vi-VN|F:HoaiMy|M:NamMinh"],
- ja:["ja-JP|F:Nanami,Aoi,Mayu,Shiori|M:Keita,Daichi,Naoki"],
- ko:["ko-KR|F:SunHi,JiMin,SeoHyeon,SoonBok,YuJin|M:InJoon,BongJin,GookMin,Hyunsu"],
+ vi:["vi-VN|F:HoaiMy|M:NamMinh","en-US|F:AvaMultilingual,EmmaMultilingual|M:AndrewMultilingual,BrianMultilingual","fr-FR|F:VivienneMultilingual|M:RemyMultilingual","de-DE|F:SeraphinaMultilingual|M:FlorianMultilingual","it-IT|M:GiuseppeMultilingual","pt-BR|F:ThalitaMultilingual","en-AU|M:WilliamMultilingual"],
+ ja:["ja-JP|F:Nanami|M:Keita","en-US|F:AvaMultilingual,EmmaMultilingual|M:AndrewMultilingual,BrianMultilingual","fr-FR|F:VivienneMultilingual|M:RemyMultilingual","de-DE|F:SeraphinaMultilingual|M:FlorianMultilingual","it-IT|M:GiuseppeMultilingual","pt-BR|F:ThalitaMultilingual","en-AU|M:WilliamMultilingual"],
+ ko:["ko-KR|F:SunHi|M:InJoon,HyunsuMultilingual","en-US|F:AvaMultilingual,EmmaMultilingual|M:AndrewMultilingual,BrianMultilingual","fr-FR|F:VivienneMultilingual|M:RemyMultilingual","de-DE|F:SeraphinaMultilingual|M:FlorianMultilingual","it-IT|M:GiuseppeMultilingual","pt-BR|F:ThalitaMultilingual","en-AU|M:WilliamMultilingual"],
  zh:["zh-CN|F:Xiaoxiao,Xiaoyi,liaoning-Xiaobei,shaanxi-Xiaoni|M:Yunxi,Yunjian,Yunyang,Yunxia","zh-TW|F:HsiaoChen,HsiaoYu|M:YunJhe","zh-HK|F:HiuGaai,HiuMaan|M:WanLung"],
  fr:["fr-FR|F:Denise,Eloise,VivienneMultilingual|M:Henri,RemyMultilingual","fr-CA|F:Sylvie|M:Thierry,Jean,Antoine","fr-BE|F:Charline|M:Gerard","fr-CH|F:Ariane|M:Fabrice"],
  es:["es-ES|F:Elvira,Ximena|M:Alvaro","es-MX|F:Dalia|M:Jorge","es-AR|F:Elena|M:Tomas","es-CO|F:Salome|M:Gonzalo","es-US|F:Paloma|M:Alonso","es-CL|F:Catalina|M:Lorenzo","es-PE|F:Camila|M:Alex","es-VE|F:Paola|M:Sebastian","es-UY|F:Valentina|M:Mateo","es-CU|F:Belkys|M:Manuel","es-BO|F:Sofia|M:Marcelo","es-CR|F:Maria|M:Juan","es-DO|F:Ramona|M:Emilio","es-EC|F:Andrea|M:Luis","es-GT|F:Marta|M:Andres","es-HN|F:Karla|M:Carlos","es-NI|F:Yolanda|M:Federico","es-PA|F:Margarita|M:Roberto","es-PY|F:Tania|M:Mario","es-SV|F:Lorena|M:Rodrigo","es-PR|F:Karina|M:Victor"],
@@ -235,6 +235,16 @@ function build(raw){
   return o;
 }
 const BASE=build(RAW);
+/* Biến thể cao/trầm của giọng bản xứ Việt, Nhật, Hàn. id dạng "voice~pitch~rate" */
+["vi","ja","ko"].forEach(k=>{
+  const native=BASE[k].filter(v=>v.id.startsWith(k+"-"));
+  [["cao, trẻ",12,4],["trầm, chậm rãi",-10,-6]].forEach(([tag,p,r])=>
+    native.forEach(v=>BASE[k].push({id:v.id+"~"+p+"~"+r,label:v.label+" · "+tag})));
+});
+function ttsUrl(text,id,rate,pitch){
+  const [voice,p=0,r=0]=id.split("~");
+  return workerUrl()+"?text="+encodeURIComponent(text)+"&voice="+encodeURIComponent(voice)+"&rate="+(Number(rate)+Number(r))+"&pitch="+(Number(pitch)+Number(p));
+}
 let MS=BASE,srcNote="Built-in list";
 
 const $=s=>document.querySelector(s);
@@ -485,7 +495,7 @@ function chain(){try{gain.disconnect();}catch(e){}try{lim.disconnect();}catch(e)
   if(limEl.checked){gain.connect(lim);lim.connect(audioCtx.destination);}else gain.connect(audioCtx.destination);}
 function vol(){if(gain)gain.gain.value=(parseInt(volEl.value,10)||100)/100;}
 async function synth(m){
-  const r=await fetch(workerUrl()+"?text="+encodeURIComponent(m.text)+"&voice="+encodeURIComponent(m.voice)+"&rate="+m.rate+"&pitch="+m.pitch);
+  const r=await fetch(ttsUrl(m.text,m.voice,m.rate,m.pitch));
   if(!r.ok){let d="";try{d=(await r.text()).trim().slice(0,220);}catch(e){}throw new Error(d||"Worker error ("+r.status+")");}
   const b=await r.arrayBuffer();if(!b||b.byteLength<200)throw new Error("No audio received from the Worker.");return b;
 }
@@ -701,7 +711,7 @@ async function testVoices(scope){
     while(!abortT&&idx<total){
       const {v,k}=list[idx++];let good=false;
       try{
-        const r=await fetch(workerUrl()+"?text="+encodeURIComponent(SAMPLE[k]||"Hello.")+"&voice="+encodeURIComponent(v.id)+"&rate=0&pitch=0");
+        const r=await fetch(ttsUrl(SAMPLE[k]||"Hello.",v.id,0,0));
         if(r.ok){const b=await r.arrayBuffer();good=b.byteLength>=200;}
       }catch(e){}
       vstat[v.id]=good?1:0;good?ok++:bad++;done++;
