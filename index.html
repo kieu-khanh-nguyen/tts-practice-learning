@@ -842,24 +842,26 @@ function wavBlob(d,sr){
 }
 
 /* Gắn sẵn âm lượng, compressor và khoảng nghỉ vào file audio */
-function makeUrl(it){
+/* File luôn dài >= 5.5s để Chrome hiện điều khiển media; cut = chỗ chuyển dòng */
+function makeUrl(it,loop){
   const meta=metaFor(it.spoken,it.voice), gap=parseFloat(gapEl.value)||0;
   const level=(parseInt(volEl.value,10)||100)/100, comp=limEl.checked;
-  const key=[keyOf(meta),level,comp,gap].join("|");
+  const key=[keyOf(meta),level,comp,gap,!!loop].join("|");
   if(!bgCache.has(key)){
     const p=(async()=>{
       const {buffer}=await ensureClip(meta), sr=buffer.sampleRate;
-      const off=new OfflineAudioContext(1,buffer.length+Math.ceil(gap*sr),sr);
-      const s=off.createBufferSource(), g=off.createGain();
-      s.buffer=buffer; g.gain.value=level; s.connect(g);
+      const unit=buffer.length+Math.ceil(gap*sr), min=Math.ceil(5.5*sr);
+      const n=loop?Math.ceil(min/unit):1;
+      const off=new OfflineAudioContext(1,loop?n*unit:Math.max(unit,min),sr);
+      const g=off.createGain(); g.gain.value=level;
       if(comp){
         const c=off.createDynamicsCompressor();
         c.threshold.value=-1;c.knee.value=0;c.ratio.value=20;c.attack.value=.003;c.release.value=.25;
         g.connect(c);c.connect(off.destination);
       }else g.connect(off.destination);
-      s.start();
+      for(let k=0;k<n;k++){const s=off.createBufferSource();s.buffer=buffer;s.connect(g);s.start(k*unit/sr);}
       const out=await off.startRendering();
-      return URL.createObjectURL(wavBlob(out.getChannelData(0),sr));
+      return {url:URL.createObjectURL(wavBlob(out.getChannelData(0),sr)),cut:unit/sr};
     })();
     p.catch(()=>bgCache.delete(key));
     bgCache.set(key,p);
@@ -876,7 +878,7 @@ function unlock(){
 }
 
 const baseStop=stopAll, basePlay=play, baseAll=playAll;
-stopAll=function(){bgToken++;bg.onended=null;bg.pause();baseStop();};
+stopAll=function(){bgToken++;bg.onended=null;bg.ontimeupdate=null;bg.pause();baseStop();};
 
 async function playAt(i,mode){
   stopAll();
@@ -887,14 +889,16 @@ async function playAt(i,mode){
   mark(it.el,loop);
   try{
     st("Line "+(bgIdx+1)+" — loading…","",true);
-    const url=await makeUrl(it);
+    const {url,cut}=await makeUrl(it,loop);
     if(token!==bgToken)return;
     bg.src=url; bg.loop=loop;
-    bg.onended=()=>{
+    const next=()=>{
       if(token!==bgToken)return;
       if(mode==="once"||(mode==="all"&&bgIdx>=items().length-1)){stopAll();st("Finished.","ok");}
       else playAt(bgIdx+1,mode);
     };
+    bg.onended=next;
+    bg.ontimeupdate=()=>{if(!loop&&bg.currentTime>=cut)next();};
     if(ms)ms.metadata=new MediaMetadata({title:it.spoken,artist:"TTS Loop · line "+(bgIdx+1)});
     await bg.play();
     st("Playing line "+(bgIdx+1)+"/"+list.length,"ok");
