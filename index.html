@@ -826,6 +826,111 @@ $("#clearBtn").onclick=async()=>{
 };
 if(window.speechSynthesis){loadSpeech();speechSynthesis.onvoiceschanged=()=>{loadSpeech();if(!isEdge())refreshVoices();};}
 
+/* ===== Phát nền + nút tai nghe (chế độ Neural) ===== */
+const bg=new Audio(), bgCache=new Map(), ms=navigator.mediaSession;
+let bgIdx=0, bgMode="once", bgToken=0, bgUnlocked=false;
+
+function wavBlob(d,sr){
+  const v=new DataView(new ArrayBuffer(44+d.length*2));
+  const str=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  str(0,"RIFF");v.setUint32(4,36+d.length*2,true);str(8,"WAVEfmt ");
+  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
+  str(36,"data");v.setUint32(40,d.length*2,true);
+  d.forEach((x,i)=>v.setInt16(44+i*2,Math.max(-1,Math.min(1,x))*32767,true));
+  return new Blob([v],{type:"audio/wav"});
+}
+
+/* Gắn sẵn âm lượng, compressor và khoảng nghỉ vào file audio */
+function makeUrl(it){
+  const meta=metaFor(it.spoken,it.voice), gap=parseFloat(gapEl.value)||0;
+  const level=(parseInt(volEl.value,10)||100)/100, comp=limEl.checked;
+  const key=[keyOf(meta),level,comp,gap].join("|");
+  if(!bgCache.has(key)){
+    const p=(async()=>{
+      const {buffer}=await ensureClip(meta), sr=buffer.sampleRate;
+      const off=new OfflineAudioContext(1,buffer.length+Math.ceil(gap*sr),sr);
+      const s=off.createBufferSource(), g=off.createGain();
+      s.buffer=buffer; g.gain.value=level; s.connect(g);
+      if(comp){
+        const c=off.createDynamicsCompressor();
+        c.threshold.value=-1;c.knee.value=0;c.ratio.value=20;c.attack.value=.003;c.release.value=.25;
+        g.connect(c);c.connect(off.destination);
+      }else g.connect(off.destination);
+      s.start();
+      const out=await off.startRendering();
+      return URL.createObjectURL(wavBlob(out.getChannelData(0),sr));
+    })();
+    p.catch(()=>bgCache.delete(key));
+    bgCache.set(key,p);
+  }
+  return bgCache.get(key);
+}
+
+/* Điện thoại yêu cầu gọi play() ngay lúc bấm nút */
+function unlock(){
+  ensureAudio();
+  if(bgUnlocked)return;
+  bg.src=URL.createObjectURL(wavBlob(new Float32Array(800),8000));
+  bg.play().catch(()=>{}); bgUnlocked=true;
+}
+
+const baseStop=stopAll, basePlay=play, baseAll=playAll;
+stopAll=function(){bgToken++;bg.onended=null;bg.pause();baseStop();};
+
+async function playAt(i,mode){
+  stopAll();
+  const list=items(); if(!list.length)return;
+  const token=bgToken;
+  bgIdx=(i+list.length)%list.length; bgMode=mode;
+  const it=list[bgIdx], loop=mode==="loop";
+  mark(it.el,loop);
+  try{
+    st("Line "+(bgIdx+1)+" — loading…","",true);
+    const url=await makeUrl(it);
+    if(token!==bgToken)return;
+    bg.src=url; bg.loop=loop;
+    bg.onended=()=>{
+      if(token!==bgToken)return;
+      if(mode==="once"||(mode==="all"&&bgIdx>=items().length-1)){stopAll();st("Finished.","ok");}
+      else playAt(bgIdx+1,mode);
+    };
+    if(ms)ms.metadata=new MediaMetadata({title:it.spoken,artist:"TTS Loop · line "+(bgIdx+1)});
+    await bg.play();
+    st("Playing line "+(bgIdx+1)+"/"+list.length,"ok");
+    if(mode==="once"||loop)pushClips([it]);
+    else makeUrl(list[(bgIdx+1)%list.length]).catch(()=>{});
+  }catch(e){
+    if(token!==bgToken||e.name==="AbortError")return;
+    stopAll();st("Line "+(bgIdx+1)+": "+e.message,"err");
+  }
+}
+
+play=function(it,loop){
+  if(!isEdge())return basePlay(it,loop);
+  if(playing&&playingEl===it.el){stopAll();st("Stopped.");return;}
+  unlock();playAt(it.i,loop?"loop":"once");
+};
+playAll=function(loop){
+  if(!isEdge())return baseAll(loop);
+  unlock();playAt(0,loop?"allLoop":"all");
+  /* tải trước các dòng còn lại khi màn hình còn bật */
+  (async()=>{
+    const list=items();
+    for(const it of list){if(!playing)return;await makeUrl(it).catch(()=>{});}
+    pushClips(list);
+  })();
+};
+
+if(ms){
+  const on=(a,f)=>{try{ms.setActionHandler(a,f);}catch(e){}};
+  on("play",()=>bg.onended?bg.play():playAt(bgIdx,bgMode));
+  on("pause",()=>bg.pause());
+  on("nexttrack",()=>playAt(bgIdx+1,bgMode));
+  on("previoustrack",()=>playAt(bgIdx-1,bgMode));
+}
+
+
 /* ===== init ===== */
 try{const w=localStorage.getItem("ttsloop_worker");if(w)workerEl.value=w;}catch(e){}
 try{const c=JSON.parse(localStorage.getItem("ttsloop_colors")||"null");if(Array.isArray(c)&&c.length)colors=c;}catch(e){}
